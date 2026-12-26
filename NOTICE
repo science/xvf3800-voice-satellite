@@ -1,16 +1,20 @@
 xvf3800-voice-satellite
 Copyright 2026 Steve Midgley
 
-The files in this repository are licensed under the Apache License, Version 2.0
-(see LICENSE), except as noted below.
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License version 3, as published by the Free
+Software Foundation (see LICENSE).
 
-Exception: esphome/components/voice_assistant/ and
-esphome/voice_assistant-esphome-2026.12.2.patch are derived from ESPHome
-(https://github.com/esphome/esphome) and stay under ESPHome's license: its C++
-files are GPLv3 and its Python files are MIT. See
-esphome/components/voice_assistant/LICENSE-ESPHOME. The modifications to those
-files are under the same terms.
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License for more details.
 
-Firmware built from this repository links ESPHome's GPLv3 code, so a built
-firmware image is distributed under GPLv3. Apache 2.0 code may be combined into
-a GPLv3 work; the Apache 2.0 files keep their own license when used on their own.
+The whole repository is GPLv3 because its main content, the patched ESPHome
+voice_assistant component, is derived from ESPHome's GPLv3 C++ code, and any
+firmware built from it is a GPLv3 work.
+
+Third-party code: esphome/components/voice_assistant/ is a modified copy of
+ESPHome's component (https://github.com/esphome/esphome). ESPHome's own license
+is kept in esphome/components/voice_assistant/LICENSE-ESPHOME: its C++ files
+are GPLv3 and its Python files are MIT. The unchanged __init__.py keeps its MIT
+notice.

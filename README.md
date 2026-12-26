@@ -52,10 +52,10 @@ updated by formatBCE to 1.1.0.
 
 ## Credits and licenses
 
-- Copyright 2026 Steve Midgley. Own files: Apache License 2.0 ([LICENSE](LICENSE),
-  [NOTICE](NOTICE)).
-- `esphome/components/voice_assistant/`: ESPHome's component, modified; ESPHome's license (C++
-  GPLv3, Python MIT).
+- Copyright 2026 Steve Midgley. The whole repository is under the GNU GPL version 3
+  ([LICENSE](LICENSE), [NOTICE](NOTICE)), because the patch modifies ESPHome's GPLv3 code.
+- `esphome/components/voice_assistant/`: ESPHome's component, modified. ESPHome's own license
+  is kept beside it (C++ GPLv3; the unchanged Python file is MIT).
 - Built on formatBCE's Respeaker-ESPHome-integration (referenced by URL, not copied).
 - Wake word models are not included. The "computer" model used is from
   [TaterTotterson/Tater-Wake-Words](https://github.com/TaterTotterson/Tater-Wake-Words) (MIT).

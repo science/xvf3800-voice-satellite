@@ -86,4 +86,6 @@ line above at a detection.
 ## License
 
 ESPHome's C++ is GPLv3 and its Python is MIT (`esphome/components/voice_assistant/LICENSE-ESPHOME`).
-The patched C++ files stay GPLv3. Each change is marked with a comment naming this repository.
+The patched C++ files stay GPLv3, and so does the rest of this repository, so the patch and
+everything built with it are under one license. Each change is marked with a comment naming this
+repository.

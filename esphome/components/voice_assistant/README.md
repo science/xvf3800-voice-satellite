@@ -8,5 +8,6 @@ A modified copy of ESPHome 2026.12.2's `esphome/components/voice_assistant`.
   `../../../docs/patch-notes.md`.
 - `__init__.py` is unchanged.
 
-License: ESPHome's, in `LICENSE-ESPHOME` (C++ files GPLv3, Python MIT). The modifications are
-under the same terms.
+License: GPLv3, like the rest of this repository. ESPHome's own license is kept in
+`LICENSE-ESPHOME` (its C++ files are GPLv3, its Python files MIT); the unchanged `__init__.py`
+keeps its MIT terms.
