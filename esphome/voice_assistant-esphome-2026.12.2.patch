@@ -1,0 +1,105 @@
+--- a/esphome/components/voice_assistant/voice_assistant.h
++++ b/esphome/components/voice_assistant/voice_assistant.h
+@@ -214,6 +214,19 @@
+     return false;
+ #endif
+   }
++  // xvf3800-voice-satellite patch (2026-12-25): keep the wake word audio buffer running even when Home
++  // Assistant does not verify the wake word, and send the wake word plus everything after it as
++  // plain command audio. Stock firmware starts recording only after the detection, so the first
++  // words of a command said without a pause were lost. is_wake_word_audio_active() keeps its stock
++  // meaning ("Home Assistant verifies"), because formatBCE's YAML ties wake word cutoffs, LED
++  // timing and ducking to it.
++  bool buffers_command_audio() const {
++#ifdef USE_VOICE_ASSISTANT_WAKE_WORD_AUDIO
++    return this->is_wake_word_audio_active() || (this->always_buffer_ && (this->api_client_ != nullptr));
++#else
++    return false;
++#endif
++  }
+ 
+   void set_noise_suppression_level(uint8_t noise_suppression_level) {
+     this->noise_suppression_level_ = noise_suppression_level;
+@@ -412,6 +425,8 @@
+ #ifdef USE_VOICE_ASSISTANT_WAKE_WORD_AUDIO
+   bool wake_word_audio_requested_{false};
+   bool wake_word_audio_buffering_{false};
++  bool always_buffer_{true};               // xvf3800-voice-satellite patch
++  bool vad_off_for_verification_{false};   // xvf3800-voice-satellite patch
+   bool start_with_detection_{false};
+   bool streaming_before_response_{false};
+ #endif
+--- a/esphome/components/voice_assistant/voice_assistant.cpp
++++ b/esphome/components/voice_assistant/voice_assistant.cpp
+@@ -49,7 +49,7 @@
+ 
+ #ifdef USE_VOICE_ASSISTANT_WAKE_WORD_AUDIO
+ // Room for live audio while the buffered audio is sent
+-static constexpr uint32_t WAKE_WORD_AUDIO_HEADROOM_MS = 1000;
++static constexpr uint32_t WAKE_WORD_AUDIO_HEADROOM_MS = 2000;  // xvf3800-voice-satellite patch: stock 1000
+ static constexpr uint32_t WAKE_WORD_DETECTION_MAX_AGE_MS = 1000;
+ 
+ static size_t trim_audio_source(audio::RingBufferAudioSource *source,
+@@ -222,7 +222,7 @@
+ 
+ size_t VoiceAssistant::ring_buffer_size_() const {
+ #ifdef USE_VOICE_ASSISTANT_WAKE_WORD_AUDIO
+-  if (this->is_wake_word_audio_active()) {
++  if (this->buffers_command_audio()) {
+     return (this->wake_word_audio_buffer_duration_ + WAKE_WORD_AUDIO_HEADROOM_MS) * SAMPLE_RATE_HZ / 1000 *
+            sizeof(int16_t);
+   }
+@@ -464,7 +464,14 @@
+             this->start_with_detection_ ? (this->wake_word_audio_buffer_duration_ * bytes_per_ms) + command_bytes : 0;
+         const size_t buffered = trim_audio_source(this->audio_source_.get(), this->ring_buffer_, target_bytes);
+         const size_t buffered2 = trim_audio_source(this->audio_source2_.get(), this->ring_buffer2_, target_bytes);
+-        if (this->start_with_detection_) {
++        if (this->start_with_detection_ && !this->is_wake_word_audio_active()) {
++          // xvf3800-voice-satellite patch: no verification, so no wake word fields. Home Assistant gets the
++          // wake word and the command as one stream, and the stream starts once it answers (the
++          // buffer holds 2 s of live audio for the wait).
++          ESP_LOGD(TAG, "Sending %zu/%zu bytes of buffered audio (wake word + command) as command audio", buffered,
++                   buffered2);
++          this->start_with_detection_ = false;
++        } else if (this->start_with_detection_) {
+           const size_t wake_word_bytes = buffered - std::min(buffered, command_bytes);
+           const size_t wake_word_bytes2 = buffered2 - std::min(buffered2, command_bytes);
+           msg.wake_word_id = StringRef(this->detection_.id);
+@@ -1424,7 +1431,16 @@
+ 
+ #ifdef USE_VOICE_ASSISTANT_WAKE_WORD_AUDIO
+ void VoiceAssistant::update_wake_word_audio_() {
+-  const bool active = this->is_wake_word_audio_active();
++#ifdef USE_MICRO_WAKE_WORD_VAD
++  // The VAD model blocks true detections at the lower cutoffs, which apply only when Home
++  // Assistant verifies (xvf3800-voice-satellite patch: decoupled from buffering)
++  const bool verifies = this->is_wake_word_audio_active();
++  if (verifies != this->vad_off_for_verification_) {
++    this->micro_wake_word_->set_vad_enabled(!verifies);
++    this->vad_off_for_verification_ = verifies;
++  }
++#endif
++  const bool active = this->buffers_command_audio();
+   if (active == this->wake_word_audio_buffering_) {
+     return;
+   }
+@@ -1440,6 +1456,7 @@
+       // Detect wake words without verification rather than retry large allocations every loop
+       ESP_LOGE(TAG, "Not enough memory for wake word audio");
+       this->wake_word_audio_requested_ = false;
++      this->always_buffer_ = false;
+       return;
+     }
+     // The IDLE branch of loop() starts the microphone while microWakeWord runs
+@@ -1455,11 +1472,6 @@
+     ESP_LOGD(TAG, "Stopped buffering wake word audio");
+   }
+   this->wake_word_audio_buffering_ = active;
+-
+-#ifdef USE_MICRO_WAKE_WORD_VAD
+-  // The VAD model blocks true detections at the lower cutoffs
+-  this->micro_wake_word_->set_vad_enabled(!active);
+-#endif
+ }
+ 
+ void VoiceAssistant::clear_wake_word_verdict_() { this->cancel_timeout(WAKE_WORD_VERDICT_TIMEOUT_ID); }

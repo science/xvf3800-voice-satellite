@@ -1,0 +1,9 @@
+# /etc/udev/rules.d/70-respeaker-xvf3800.rules
+# reSpeaker XVF3800 (USB firmware, Safe Mode and DFU mode all keep 2886:001a): access for the
+# logged-in user and the plugdev group, for dfu-util and vendor control transfers.
+# Named 70-: TAG+="uaccess" only works in a file that sorts before 73-seat-late.rules.
+SUBSYSTEM=="usb", ATTR{idVendor}=="2886", ATTR{idProduct}=="001a", MODE="0660", GROUP="plugdev", TAG+="uaccess"
+# Keep the device awake (no USB autosuspend).
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="2886", ATTR{idProduct}=="001a", TEST=="power/control", ATTR{power/control}="on"
+# Install: sudo cp 70-respeaker-xvf3800.rules /etc/udev/rules.d/
+#          sudo udevadm control --reload-rules && sudo udevadm trigger   (then replug)

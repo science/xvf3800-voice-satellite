@@ -1,0 +1,106 @@
+# A Home Assistant voice satellite: Seeed reSpeaker XVF3800 4-mic array with a XIAO ESP32-S3
+# soldered onto the board's XIAO footprint. No speaker; the LED ring is the only feedback.
+#
+# Base firmware: formatBCE/Respeaker-ESPHome-integration (pulled in as a remote package below).
+# This file adds three things on top of it:
+#   1. A patched copy of ESPHome's voice_assistant component (./components/voice_assistant), so
+#      Home Assistant receives the wake word and the whole command as one audio stream. See
+#      docs/patch-notes.md. Without it, a command said with no pause after the wake word loses
+#      its first word or two.
+#   2. An optional wake-word training capture component (./components/wakeword_capture).
+#   3. A community "computer" wake word model with a lower cutoff than its manifest's.
+#
+# Requires ESPHome 2026.12.0 or later (formatBCE release 2026.12.6 needs it). The patch was made
+# against ESPHome 2026.12.2; re-check it when upgrading (docs/patch-notes.md, "Upgrading").
+#
+# Build and flash, from this directory:
+#   esphome config  example-satellite.yaml
+#   esphome compile example-satellite.yaml
+#   esphome upload  example-satellite.yaml --device /dev/ttyACM0     # USB: the XIAO's own USB-C
+#   esphome upload  example-satellite.yaml --device <satellite-ip>   # over the air afterwards
+#
+# First boot: formatBCE's XVF3800 component updates the XMOS chip's firmware over I2C (about
+# 45 s). Do not cut power during that.
+
+substitutions:
+  name: voice-satellite
+  friendly_name: Voice Satellite
+  # Release of formatBCE's repository: packages, C++ components and the XMOS firmware it flashes.
+  # Keep the name respeaker_lite_ref; the packages read it.
+  respeaker_lite_ref: 2026.12.6
+
+packages:
+  respeaker:
+    url: https://github.com/formatBCE/Respeaker-ESPHome-integration
+    ref: ${respeaker_lite_ref}
+    refresh: 1d
+    files:
+      - config/common/respeaker-xvf-satellite-base.yaml
+
+# A remote package cannot read secrets, so the credentials go here (secrets.example.yaml).
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+api:
+  encryption:
+    key: !secret api_key
+
+ota:
+  - platform: esphome
+    id: ota_esphome
+    password: !secret ota_password
+
+external_components:
+  - source:
+      type: local
+      path: components
+    # voice_assistant overrides ESPHome's own component of the same name.
+    components: [wakeword_capture, voice_assistant]
+
+# --- Wake word training capture (optional) ---------------------------------------------------
+# Streams exactly what micro_wake_word hears (i2s_mics channel 1, the XMOS ASR beam, gain 1,
+# 16 kHz int16 mono) to a PC over UDP while the switch is on. Off by default and after every
+# reboot. Receiver: tools/wwc_receive.py. Delete this block and the switch if you don't need it.
+wakeword_capture:
+  id: ww_capture
+  microphone:
+    microphone: i2s_mics
+    channels: [1]      # the channel micro_wake_word uses in formatBCE's core package
+    gain_factor: 1     # the gain formatBCE's XVF3800 package uses
+  target: 192.0.2.10   # the PC running tools/wwc_receive.py (an IPv4 address)
+  port: 9910
+
+switch:
+  - platform: template
+    name: "Wake word capture"
+    id: ww_capture_switch
+    icon: mdi:record-rec
+    entity_category: config
+    restore_mode: ALWAYS_OFF
+    lambda: return id(ww_capture).is_capturing();
+    turn_on_action:
+      - wakeword_capture.start: ww_capture
+    turn_off_action:
+      - wakeword_capture.stop: ww_capture
+
+# --- A "computer" wake word ------------------------------------------------------------------
+# Not included in this repository: download computer.json and computer.tflite from
+# https://github.com/TaterTotterson/Tater-Wake-Words (microWakeWordsV1/, MIT) into
+# wakewords/tater_computer/. The models are appended to the package's list; the stock models stay.
+micro_wake_word:
+  models:
+    - model: wakewords/tater_computer/computer.json
+      id: tater_computer
+      # The manifest says 0.97. On this hardware, real detections scored 0.97-0.99, right on the
+      # line, and 2 of 12 commands in one test were missed. 0.90 trades a few more false wakes
+      # for fewer missed commands. The cutoff applies to the average of the last 5 frames'
+      # probabilities, checked every 10 ms.
+      probability_cutoff: 0.90
+
+# micro_wake_word logs each detection with its probability at DEBUG.
+logger:
+  level: DEBUG          # compiled-in maximum
+  initial_level: INFO   # what everything else logs at
+  logs:
+    micro_wake_word: DEBUG

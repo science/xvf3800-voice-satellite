@@ -1,0 +1,6 @@
+esphome/secrets.yaml
+esphome/.esphome/
+esphome/wakewords/
+__pycache__/
+*.pyc
+.venv/
